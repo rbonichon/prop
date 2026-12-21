@@ -12,3 +12,5 @@ anyhow = "1.0.96"
 
 [dev-dependencies]
 proptest = "1.6"
+rstest = "0.29.1"
+rstest_reuse = "0.7.2"

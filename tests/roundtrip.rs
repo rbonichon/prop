@@ -1,7 +1,13 @@
 use proptest::prelude::{prop_oneof, proptest, ProptestConfig, Strategy};
 
 use prop::syntax::PropFormula as F;
+use rstest::rstest;
+use rstest_reuse::apply;
 
+mod common;
+use common::props;
+
+// snippet: Round-trip property
 /// Generates a formula of the core abstract syntax, built through the public
 /// constructors — so `implies` and `iff` contribute their desugared shapes.
 fn formula() -> impl Strategy<Value = F> {
@@ -35,3 +41,29 @@ proptest! {
         proptest::prop_assert_eq!(&formula, &reparsed.unwrap(), "printed as {}", printed);
     }
 }
+// end snippet
+
+// snippet: Weak round trip
+/// Printing does not give back the string that was parsed: the printer drops
+/// the parentheses it does not need, and never writes `=>` or `<=>`.
+#[rstest]
+#[case::redundant_parentheses(r"(P /\ Q) \/ R", r"P /\ Q \/ R")]
+#[case::implication(r"P => Q", r"~P \/ Q")]
+fn printing_rewrites_the_string(#[case] input: &str, #[case] printed: &str) {
+    let formula = input.parse::<F>().expect("unexpected parse failure");
+    assert_eq!(formula.to_string(), printed);
+}
+
+/// The round trip holds on abstract syntax instead: what the printer writes
+/// parses back to the formula it was printed from.
+#[apply(props)]
+fn printing_then_parsing_keeps_the_tree(#[case] prop: &str) {
+    let formula = prop.parse::<F>().expect("unexpected parse failure");
+    let printed = formula.to_string();
+    assert_eq!(
+        printed.parse::<F>().ok(),
+        Some(formula),
+        "printed as {printed}"
+    );
+}
+// end snippet
