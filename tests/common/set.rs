@@ -3,18 +3,74 @@
 use rstest_reuse::template;
 
 // snippet: Proposition set
-pub(crate) const EXCLUDED_MIDDLE: &str = r"p \/ ~p";
-pub(crate) const DOUBLE_NEGATION: &str = "~~p <=> p";
-pub(crate) const PEIRCE: &str = "((p => q) => p) => p";
-pub(crate) const CONTRAPOSITION: &str = "(p => q) <=> (~q => ~p)";
-pub(crate) const DE_MORGAN: &str = r"~(p /\ q) <=> ~p \/ ~q";
-pub(crate) const DISTRIBUTIVITY: &str = r"p /\ (q \/ r) <=> p /\ q \/ p /\ r";
-pub(crate) const SYLLOGISM: &str = r"(p => q) /\ (q => r) => p => r";
-pub(crate) const IMPLICATION: &str = "p => q";
-pub(crate) const CONVERSE: &str = "(p => q) => q => p";
-pub(crate) const EXCLUSIVE_OR: &str = r"(p \/ q) /\ ~(p /\ q)";
-pub(crate) const CONTRADICTION: &str = r"p /\ ~p";
-pub(crate) const SELF_NEGATION: &str = "p <=> ~p";
+/// What the truth table of a proposition says about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Status {
+    /// True under every valuation: a tautology.
+    Valid,
+    /// True under some valuations, false under others.
+    Contingent,
+    /// False under every valuation: a contradiction.
+    Unsat,
+}
+
+/// A proposition in concrete syntax, and its status.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Prop {
+    /// The proposition, in concrete syntax.
+    text: &'static str,
+    /// What its truth table says about it.
+    status: Status,
+}
+
+impl Prop {
+    /// The proposition, in concrete syntax.
+    pub(crate) const fn text(self) -> &'static str {
+        self.text
+    }
+
+    /// What its truth table says about it.
+    pub(crate) const fn status(self) -> Status {
+        self.status
+    }
+
+    /// A tautology.
+    const fn valid(text: &'static str) -> Self {
+        Self {
+            text,
+            status: Status::Valid,
+        }
+    }
+
+    /// A proposition neither valid nor unsatisfiable.
+    const fn contingent(text: &'static str) -> Self {
+        Self {
+            text,
+            status: Status::Contingent,
+        }
+    }
+
+    /// A contradiction.
+    const fn unsat(text: &'static str) -> Self {
+        Self {
+            text,
+            status: Status::Unsat,
+        }
+    }
+}
+
+pub(crate) const EXCLUDED_MIDDLE: Prop = Prop::valid(r"p \/ ~p");
+pub(crate) const DOUBLE_NEGATION: Prop = Prop::valid("~~p <=> p");
+pub(crate) const PEIRCE: Prop = Prop::valid("((p => q) => p) => p");
+pub(crate) const CONTRAPOSITION: Prop = Prop::valid("(p => q) <=> (~q => ~p)");
+pub(crate) const DE_MORGAN: Prop = Prop::valid(r"~(p /\ q) <=> ~p \/ ~q");
+pub(crate) const DISTRIBUTIVITY: Prop = Prop::valid(r"p /\ (q \/ r) <=> p /\ q \/ p /\ r");
+pub(crate) const SYLLOGISM: Prop = Prop::valid(r"(p => q) /\ (q => r) => p => r");
+pub(crate) const IMPLICATION: Prop = Prop::contingent("p => q");
+pub(crate) const CONVERSE: Prop = Prop::contingent("(p => q) => q => p");
+pub(crate) const EXCLUSIVE_OR: Prop = Prop::contingent(r"(p \/ q) /\ ~(p /\ q)");
+pub(crate) const CONTRADICTION: Prop = Prop::unsat(r"p /\ ~p");
+pub(crate) const SELF_NEGATION: Prop = Prop::unsat("p <=> ~p");
 
 /// Runs a test once per proposition of the set.
 ///
@@ -34,5 +90,5 @@ pub(crate) const SELF_NEGATION: &str = "p <=> ~p";
 #[case::exclusive_or(crate::common::EXCLUSIVE_OR)]
 #[case::contradiction(crate::common::CONTRADICTION)]
 #[case::self_negation(crate::common::SELF_NEGATION)]
-pub(crate) fn props(#[case] prop: &str) {}
+pub(crate) fn props(#[case] prop: Prop) {}
 // end snippet

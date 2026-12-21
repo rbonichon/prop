@@ -4,30 +4,24 @@
     reason = "an integration test file is a test crate of its own"
 )]
 
-use proptest::prelude::{prop_oneof, proptest, ProptestConfig, Strategy};
+use proptest::prelude::{proptest, ProptestConfig, Strategy};
 
 use prop::syntax::PropFormula as F;
 use rstest::rstest;
 use rstest_reuse::apply;
 
+#[expect(
+    dead_code,
+    unused_imports,
+    reason = "this test crate reads only the text of the propositions, not their status"
+)]
 mod common;
-use common::props;
+use common::{props, Prop};
 
 // snippet: Round-trip property
-/// Generates a formula of the core abstract syntax, built through the public
-/// constructors, all six connectives included.
+/// Generates a formula with atoms of up to four characters.
 fn formula() -> impl Strategy<Value = F> {
-    let atom = "[a-zA-Z_][a-zA-Z0-9_]{0,3}".prop_map(F::atom);
-
-    atom.prop_recursive(10, 48, 10, |inner| {
-        prop_oneof![
-            inner.clone().prop_map(F::not),
-            (inner.clone(), inner.clone()).prop_map(|(lhs, rhs)| F::and(lhs, rhs)),
-            (inner.clone(), inner.clone()).prop_map(|(lhs, rhs)| F::or(lhs, rhs)),
-            (inner.clone(), inner.clone()).prop_map(|(lhs, rhs)| F::implies(lhs, rhs)),
-            (inner.clone(), inner).prop_map(|(lhs, rhs)| F::iff(lhs, rhs)),
-        ]
-    })
+    common::formula("[a-zA-Z_][a-zA-Z0-9_]{0,3}".prop_map(F::atom).boxed())
 }
 
 proptest! {
@@ -63,8 +57,8 @@ fn printing_rewrites_the_string(#[case] input: &str, #[case] printed: &str) {
 /// The round trip holds on abstract syntax instead: what the printer writes
 /// parses back to the formula it was printed from.
 #[apply(props)]
-fn printing_then_parsing_keeps_the_tree(#[case] prop: &str) {
-    let formula = prop.parse::<F>().expect("unexpected parse failure");
+fn printing_then_parsing_keeps_the_tree(#[case] prop: Prop) {
+    let formula = prop.text().parse::<F>().expect("unexpected parse failure");
     let printed = formula.to_string();
     assert_eq!(
         printed.parse::<F>().ok(),

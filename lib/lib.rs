@@ -11,7 +11,21 @@
 //! assert_eq!(formula.to_string(), r"p /\ q => r");
 //! # Ok::<(), prop::syntax::ParseError>(())
 //! ```
+//!
+//! [`semantics`] gives them a meaning: a [`Valuation`](semantics::Valuation)
+//! assigns truth values to atoms, [`PropFormula::eval`](syntax::PropFormula::eval)
+//! evaluates a formula under one, and [`valuations`](semantics::valuations)
+//! enumerates every valuation of a set of atoms.
+//!
+//! [`logic`] states the questions every prover answers, as the
+//! [`Prover`](logic::Prover) trait: is a formula satisfiable, is it valid,
+//! each answer with its evidence.  The provers:
+//!
+//! - [`truth_table`]: reads the truth table, row by row.
 
 extern crate alloc;
 
+pub mod logic;
+pub mod semantics;
 pub mod syntax;
+pub mod truth_table;
