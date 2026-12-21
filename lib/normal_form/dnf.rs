@@ -255,7 +255,7 @@ fn within_bound(nnf: &Nnf, product: Product) -> Result<(), TooLarge> {
 /// Whether `literals` holds a literal and its opposite.
 ///
 /// The set is sorted by atom name, so the two are neighbours.
-fn complementary(literals: &Literals) -> bool {
+pub(crate) fn complementary(literals: &Literals) -> bool {
     literals
         .iter()
         .zip(literals.iter().skip(1))

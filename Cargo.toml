@@ -14,9 +14,14 @@ rust-version = "1.85"
 name = "prop"
 path = "lib/lib.rs"
 
+[[bench]]
+name = "provers"
+harness = false
+
 [dependencies]
 
 [dev-dependencies]
+criterion = "0.7.0"
 proptest = "1.6"
 rstest = "0.29.1"
 rstest_reuse = "0.7.2"

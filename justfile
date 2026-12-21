@@ -12,6 +12,10 @@ build:
 test *args:
     cargo test --all-features {{args}}
 
+# Time the provers on families of formulas; arguments filter the families.
+bench *args:
+    cargo bench --bench provers -- {{args}}
+
 # Lint at the levels Cargo.toml sets (every clippy group denied); warnings are errors too.
 clippy:
     cargo clippy --all-targets --all-features -- -D warnings

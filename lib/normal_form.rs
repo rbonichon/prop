@@ -13,6 +13,7 @@ mod dnf;
 /// Negation normal form and literals.
 mod nnf;
 
+pub(crate) use dnf::complementary;
 pub use dnf::{Cnf, Dnf};
 pub use nnf::{Literal, Nnf};
 
