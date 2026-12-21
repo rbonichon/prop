@@ -4,11 +4,20 @@
 //! [`PropFormula`] goes to concrete syntax through its [`std::fmt::Display`]
 //! implementation, and comes back through [`std::str::FromStr`].  The two are
 //! inverse of each other on abstract syntax: `s.parse::<PropFormula>()?` is
-//! `s.parse::<PropFormula>()?.to_string().parse()?`.
+//! `s.parse::<PropFormula>()?.to_string().parse()?`.  This holds for every
+//! formula, since the constructors only accept atom names that are
+//! identifiers of the concrete syntax.
 
+/// The abstract syntax tree and its constructors.
 mod ast;
+/// Printing a formula in concrete syntax.
 mod display;
-pub mod lexer;
+/// What can go wrong reading a formula.
+mod error;
+/// Splitting concrete syntax into tokens.
+mod lexer;
+/// Building a formula from tokens.
 mod parser;
 
 pub use ast::{PropFormula, Var};
+pub use error::{InvalidName, ParseError, TooDeep};

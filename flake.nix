@@ -44,6 +44,7 @@
             cargo-deny
             cargo-edit
             cargo-watch
+            just
             rust-analyzer
           ];
 
@@ -52,6 +53,16 @@
             RUST_SRC_PATH = "${pkgs.rustToolchain}/lib/rustlib/src/rust/library";
           };
         };
+
+        # The toolchain of Cargo.toml's rust-version, to check the library
+        # builds with it: `just msrv-check`.
+        msrv =
+          let
+            msrv = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.rust-version;
+          in
+          pkgs.mkShell {
+            packages = [ pkgs.rust-bin.stable."${msrv}.0".minimal ];
+          };
       });
     };
 }

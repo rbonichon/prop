@@ -1,0 +1,6 @@
+# Read by the flake (rust-overlay's fromRustupToolchainFile) and by rustup.
+# Bump the channel deliberately, together with `nix flake update rust-overlay`.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy", "rust-src"]
+profile = "minimal"

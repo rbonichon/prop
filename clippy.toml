@@ -1,0 +1,9 @@
+# Tests may unwrap, expect, panic and index: a failure there is the report.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+# Formatters are `f` (the std convention); formulas `p`, `q`, `r`, `s` as in
+# logic textbooks; `F` and `T` alias PropFormula and Token in tests.
+allowed-idents-below-min-chars = ["..", "f", "p", "q", "r", "s", "F", "T"]

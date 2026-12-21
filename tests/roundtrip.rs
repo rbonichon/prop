@@ -1,3 +1,9 @@
+//! Round trip between abstract and concrete syntax.
+#![expect(
+    clippy::tests_outside_test_module,
+    reason = "an integration test file is a test crate of its own"
+)]
+
 use proptest::prelude::{prop_oneof, proptest, ProptestConfig, Strategy};
 
 use prop::syntax::PropFormula as F;
@@ -9,9 +15,9 @@ use common::props;
 
 // snippet: Round-trip property
 /// Generates a formula of the core abstract syntax, built through the public
-/// constructors — so `implies` and `iff` contribute their desugared shapes.
+/// constructors, all six connectives included.
 fn formula() -> impl Strategy<Value = F> {
-    let atom = "[a-zA-Z_][a-zA-Z0-9_]{0,3}".prop_map(|name: String| F::atom(&name));
+    let atom = "[a-zA-Z_][a-zA-Z0-9_]{0,3}".prop_map(F::atom);
 
     atom.prop_recursive(10, 48, 10, |inner| {
         prop_oneof![
@@ -45,10 +51,10 @@ proptest! {
 
 // snippet: Weak round trip
 /// Printing does not give back the string that was parsed: the printer drops
-/// the parentheses it does not need, and never writes `=>` or `<=>`.
+/// the parentheses it does not need.
 #[rstest]
-#[case::redundant_parentheses(r"(P /\ Q) \/ R", r"P /\ Q \/ R")]
-#[case::implication(r"P => Q", r"~P \/ Q")]
+#[case::redundant_parentheses(r"(p /\ q) \/ r", r"p /\ q \/ r")]
+#[case::implication_nests_to_the_right("p => (q => r)", "p => q => r")]
 fn printing_rewrites_the_string(#[case] input: &str, #[case] printed: &str) {
     let formula = input.parse::<F>().expect("unexpected parse failure");
     assert_eq!(formula.to_string(), printed);

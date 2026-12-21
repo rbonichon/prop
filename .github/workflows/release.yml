@@ -1,0 +1,67 @@
+# One release per blog-post branch, following its tip.
+#
+# A push to part-<n>-<topic> runs the checks in the flake's dev shell, then
+# moves the tag part-<n> to the pushed commit and creates or updates the
+# release "Part <n>: <topic>" on it.  The tag is not named after the branch:
+# a tag and a branch of the same name make git refs ambiguous.
+name: release
+
+on:
+  push:
+    branches:
+      - "part-*"
+
+# The latest push of a branch wins; an interrupted run is repaired by the next.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: just check, in the flake's dev shell
+        run: nix develop --command just check
+      - name: the library builds with Cargo.toml's rust-version
+        run: nix develop --command just msrv-check
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Move the part's tag and release to the branch tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$BRANCH" =~ ^part-([0-9]+)-(.+)$ ]]; then
+            echo "::error::branch $BRANCH is not named part-<n>-<topic>"
+            exit 1
+          fi
+          part="${BASH_REMATCH[1]}"
+          topic="${BASH_REMATCH[2]//-/ }"
+          tag="part-$part"
+          title="Part $part: $topic"
+          notes="Code of part $part of the series: branch \`$BRANCH\` at $SHA.
+
+          This release follows the branch: it moves to each new commit pushed to it."
+
+          git tag --force "$tag" "$SHA"
+          git push --force origin "refs/tags/$tag"
+
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes "$notes"
+          else
+            gh release create "$tag" --title "$title" --notes "$notes" --verify-tag
+          fi

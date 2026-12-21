@@ -1,16 +1,32 @@
 //! Printing: from abstract syntax back to concrete syntax.
 
-use std::fmt;
+use core::fmt;
 
 use crate::syntax::PropFormula;
 
-/// Binding powers of the concrete syntax, mirroring the productions of the
-/// parser: `\/` < `/\` < `~` < atom.  The derived connectives `=>` and `<=>`
-/// have no counterpart here since the constructors desugar them away.
-const PREC_OR: u8 = 1;
-const PREC_AND: u8 = 2;
-const PREC_NOT: u8 = 3;
-const PREC_ATOM: u8 = 4;
+// Binding powers of the concrete syntax, mirroring the productions of the
+// parser: `<=>` < `=>` < `\/` < `/\` < `~` < atom.
+/// Binding power of `<=>`.
+const PREC_IFF: u8 = 1;
+/// Binding power of `=>`.
+const PREC_IMPLIES: u8 = 2;
+/// Binding power of `\/`.
+const PREC_OR: u8 = 3;
+/// Binding power of `/\`.
+const PREC_AND: u8 = 4;
+/// Binding power of `~`.
+const PREC_NOT: u8 = 5;
+/// Binding power of an atom: nothing binds tighter.
+const PREC_ATOM: u8 = 6;
+
+/// How the parser groups a chain of one binary connective.
+#[derive(Debug, Clone, Copy)]
+enum Assoc {
+    /// `p op q op r` is `(p op q) op r`.
+    Left,
+    /// `p op q op r` is `p op (q op r)`.
+    Right,
+}
 
 // snippet: impl Display
 impl fmt::Display for PropFormula {
@@ -21,35 +37,49 @@ impl fmt::Display for PropFormula {
                 f.write_str("~")?;
                 operand(f, formula, PREC_NOT)
             }
-            Self::And { lhs, rhs } => binary(f, "/\\", PREC_AND, lhs, rhs),
-            Self::Or { lhs, rhs } => binary(f, "\\/", PREC_OR, lhs, rhs),
+            Self::And { lhs, rhs } => binary(f, "/\\", PREC_AND, Assoc::Left, lhs, rhs),
+            Self::Or { lhs, rhs } => binary(f, "\\/", PREC_OR, Assoc::Left, lhs, rhs),
+            Self::Implies { lhs, rhs } => binary(f, "=>", PREC_IMPLIES, Assoc::Right, lhs, rhs),
+            Self::Iff { lhs, rhs } => binary(f, "<=>", PREC_IFF, Assoc::Left, lhs, rhs),
         }
     }
 }
 // end snippet
 
-fn precedence(formula: &PropFormula) -> u8 {
+// snippet: Parenthesising
+/// Binding power of the connective at the root of `formula`.
+const fn precedence(formula: &PropFormula) -> u8 {
     match formula {
         PropFormula::Atom { .. } => PREC_ATOM,
         PropFormula::Not { .. } => PREC_NOT,
         PropFormula::And { .. } => PREC_AND,
         PropFormula::Or { .. } => PREC_OR,
+        PropFormula::Implies { .. } => PREC_IMPLIES,
+        PropFormula::Iff { .. } => PREC_IFF,
     }
 }
 
-/// Prints `lhs op rhs`, where `op` binds with power `prec`.
+/// Prints `lhs op rhs`, where `op` binds with power `prec` and groups as
+/// `assoc` says.
 fn binary(
     f: &mut fmt::Formatter<'_>,
     op: &str,
     prec: u8,
+    assoc: Assoc,
     lhs: &PropFormula,
     rhs: &PropFormula,
 ) -> fmt::Result {
-    operand(f, lhs, prec)?;
+    // An operand of the same power as `op` needs parentheses on the side the
+    // parser does not group: the right one for a connective folded to the
+    // left, the left one for `=>`, which nests to the right.
+    let tighter = prec.saturating_add(1);
+    let (lhs_min, rhs_min) = match assoc {
+        Assoc::Left => (prec, tighter),
+        Assoc::Right => (tighter, prec),
+    };
+    operand(f, lhs, lhs_min)?;
     write!(f, " {op} ")?;
-    // The parser folds equal binding powers to the left, so a right operand of
-    // the same power needs the parentheses its left twin can do without.
-    operand(f, rhs, prec + 1)
+    operand(f, rhs, rhs_min)
 }
 
 /// Prints `formula` in a position that binds with power `min`, parenthesising
@@ -62,67 +92,79 @@ fn operand(f: &mut fmt::Formatter<'_>, formula: &PropFormula, min: u8) -> fmt::R
         write!(f, "{formula}")
     }
 }
+// end snippet
 
 #[cfg(test)]
 mod tests {
-    use crate::syntax::{PropFormula as F, Var};
-
-    /// `N` distinct fresh atoms, each paired with its name.  The expected
-    /// strings are built from the names taken out of the atoms, not from their
-    /// `Display`, so the atom case is not checked against itself.
-    fn atoms<const N: usize>() -> [(F, Var); N] {
-        std::array::from_fn(|_| {
-            let atom = F::fresh_atom();
-            let F::Atom { name } = &atom else {
-                unreachable!("fresh_atom returns an atom")
-            };
-            let name = name.clone();
-            (atom, name)
-        })
-    }
+    use crate::syntax::PropFormula as F;
 
     #[test]
     fn core_connectives() {
-        let [(p, np), (q, nq)] = atoms();
-        assert_eq!(p.to_string(), np);
-        assert_eq!(F::not(p.clone()).to_string(), format!("~{np}"));
-        assert_eq!(
-            F::and(p.clone(), q.clone()).to_string(),
-            format!("{np} /\\ {nq}")
-        );
-        assert_eq!(F::or(p, q).to_string(), format!("{np} \\/ {nq}"));
+        let [p, q] = ["p", "q"].map(F::atom);
+        assert_eq!(p.to_string(), "p");
+        assert_eq!(F::not(p.clone()).to_string(), "~p");
+        assert_eq!(F::and(p.clone(), q.clone()).to_string(), r"p /\ q");
+        assert_eq!(F::or(p, q).to_string(), r"p \/ q");
     }
 
     #[test]
     fn precedence_saves_parentheses() {
-        let [(p, np), (q, nq), (r, nr)] = atoms();
+        let [p, q, r] = ["p", "q", "r"].map(F::atom);
         let f = F::or(F::and(F::not(p), q), r);
-        assert_eq!(f.to_string(), format!("~{np} /\\ {nq} \\/ {nr}"));
+        assert_eq!(f.to_string(), r"~p /\ q \/ r");
     }
 
     #[test]
     fn loosely_binding_operands_are_parenthesised() {
-        let [(p, np), (q, nq), (r, nr)] = atoms();
-        let f = F::not(F::or(p.clone(), q.clone()));
-        assert_eq!(f.to_string(), format!("~({np} \\/ {nq})"));
+        let [p, q, r] = ["p", "q", "r"].map(F::atom);
+        let negated = F::not(F::or(p.clone(), q.clone()));
+        assert_eq!(negated.to_string(), r"~(p \/ q)");
 
-        let f = F::and(p, F::or(q, r));
-        assert_eq!(f.to_string(), format!("{np} /\\ ({nq} \\/ {nr})"));
+        let conjoined = F::and(p, F::or(q, r));
+        assert_eq!(conjoined.to_string(), r"p /\ (q \/ r)");
     }
 
     #[test]
     fn right_nesting_is_parenthesised() {
-        let [(p, np), (q, nq), (r, nr)] = atoms();
-        let f = F::and(p.clone(), F::and(q.clone(), r.clone()));
-        assert_eq!(f.to_string(), format!("{np} /\\ ({nq} /\\ {nr})"));
+        let [p, q, r] = ["p", "q", "r"].map(F::atom);
+        let right = F::and(p.clone(), F::and(q.clone(), r.clone()));
+        assert_eq!(right.to_string(), r"p /\ (q /\ r)");
 
-        let f = F::and(F::and(p, q), r);
-        assert_eq!(f.to_string(), format!("{np} /\\ {nq} /\\ {nr}"));
+        let left = F::and(F::and(p, q), r);
+        assert_eq!(left.to_string(), r"p /\ q /\ r");
+    }
+
+    #[test]
+    fn implication_nests_to_the_right() {
+        let [p, q, r] = ["p", "q", "r"].map(F::atom);
+        let right = F::implies(p.clone(), F::implies(q.clone(), r.clone()));
+        assert_eq!(right.to_string(), "p => q => r");
+
+        let left = F::implies(F::implies(p, q), r);
+        assert_eq!(left.to_string(), "(p => q) => r");
+    }
+
+    #[test]
+    fn equivalence_binds_loosest_and_folds_to_the_left() {
+        let [p, q, r] = ["p", "q", "r"].map(F::atom);
+        let left = F::iff(F::iff(p.clone(), q.clone()), r.clone());
+        assert_eq!(left.to_string(), "p <=> q <=> r");
+
+        let right = F::iff(p.clone(), F::iff(q.clone(), r.clone()));
+        assert_eq!(right.to_string(), "p <=> (q <=> r)");
+
+        let mixed = F::iff(
+            F::implies(p.clone(), F::or(q.clone(), r.clone())),
+            p.clone(),
+        );
+        assert_eq!(mixed.to_string(), r"p => q \/ r <=> p");
+
+        let inside = F::and(F::implies(p, q.clone()), F::not(F::iff(q, r)));
+        assert_eq!(inside.to_string(), r"(p => q) /\ ~(q <=> r)");
     }
 
     #[test]
     fn repeated_negation_needs_no_parentheses() {
-        let [(p, np)] = atoms();
-        assert_eq!(F::not(F::not(p)).to_string(), format!("~~{np}"));
+        assert_eq!(F::not(F::not(F::atom("p"))).to_string(), "~~p");
     }
 }
