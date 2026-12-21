@@ -6,9 +6,11 @@
 //! true (satisfiability), or whether all of them do (validity).
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::rc::Rc;
 use core::iter::FusedIterator;
+use core::ops::Not;
 
-use crate::syntax::{PropFormula, Var};
+use crate::syntax::{PropFormula, Shared, Var};
 
 /// A row of bits that counts in binary, for the odometer.
 mod bits;
@@ -21,6 +23,100 @@ use bits::Bits;
 pub type Valuation = BTreeMap<Var, bool>;
 // end snippet
 
+// snippet: Signs
+/// Whether something is asserted true or asserted false.
+// hide
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "a sign is positive or negative, and nothing else"
+)]
+// end hide
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Sign {
+    /// Asserted false.  Ordered first, so that `~p` sorts before `p`.
+    Negative,
+    /// Asserted true.
+    Positive,
+}
+
+/// A value with a sign: on an atom's name, a literal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Signed<T> {
+    /// The value signed.  Compared before the sign, so that in a sorted set
+    /// a value's two signs are neighbours.
+    value: T,
+    /// Its sign.
+    sign: Sign,
+}
+// end snippet
+
+impl Not for Sign {
+    type Output = Self;
+
+    /// The opposite sign.
+    fn not(self) -> Self {
+        match self {
+            Self::Positive => Self::Negative,
+            Self::Negative => Self::Positive,
+        }
+    }
+}
+
+impl From<bool> for Sign {
+    /// [`Sign::Positive`] for true, [`Sign::Negative`] for false.
+    fn from(value: bool) -> Self {
+        if value {
+            Self::Positive
+        } else {
+            Self::Negative
+        }
+    }
+}
+
+impl<T> Signed<T> {
+    /// `value` with `sign`.
+    pub(crate) const fn new(sign: Sign, value: T) -> Self {
+        Self { value, sign }
+    }
+
+    /// The value signed.
+    #[must_use]
+    pub const fn value(&self) -> &T {
+        &self.value
+    }
+
+    /// Its sign.
+    #[must_use]
+    pub const fn sign(&self) -> Sign {
+        self.sign
+    }
+
+    /// Whether the value is asserted true.
+    #[must_use]
+    pub const fn is_positive(&self) -> bool {
+        matches!(self.sign, Sign::Positive)
+    }
+
+    /// The same value with the opposite sign: `~p` for `p`, `p` for `~p`.
+    #[must_use]
+    pub fn opposite(&self) -> Self
+    where
+        T: Clone,
+    {
+        Self::new(!self.sign, self.value.clone())
+    }
+}
+
+/// `value` asserted true.
+pub(crate) const fn positive<T>(value: T) -> Signed<T> {
+    Signed::new(Sign::Positive, value)
+}
+
+/// `value` asserted false.
+pub(crate) const fn negative<T>(value: T) -> Signed<T> {
+    Signed::new(Sign::Negative, value)
+}
+
 #[expect(
     clippy::multiple_inherent_impl,
     reason = "the semantics of formulas live here, their syntax in syntax::ast"
@@ -29,20 +125,14 @@ impl PropFormula {
     // snippet: Atoms
     /// The names of the atoms of the formula, each once, in sorted order, so
     /// that anything enumerated from them comes in the same order every time.
+    ///
+    /// A shared subformula is visited once, so the time is linear in the
+    /// number of distinct nodes.
     #[must_use]
     pub fn atoms(&self) -> BTreeSet<Var> {
-        match self {
-            Self::Atom { name } => BTreeSet::from([name.clone()]),
-            Self::Not { formula } => formula.atoms(),
-            Self::And { lhs, rhs }
-            | Self::Or { lhs, rhs }
-            | Self::Implies { lhs, rhs }
-            | Self::Iff { lhs, rhs } => {
-                let mut atoms = lhs.atoms();
-                atoms.extend(rhs.atoms());
-                atoms
-            }
-        }
+        let mut atoms = BTreeSet::new();
+        collect_atoms(self, &mut atoms, &mut Shared::new());
+        atoms
     }
     // end snippet
 
@@ -64,6 +154,27 @@ impl PropFormula {
         })
     }
     // end snippet
+}
+
+/// Adds the atoms of `formula` to `atoms`, skipping the shared subformulas
+/// `shared` has visited already.
+fn collect_atoms(formula: &PropFormula, atoms: &mut BTreeSet<Var>, shared: &mut Shared<()>) {
+    let mut operand = |part: &Rc<PropFormula>, memo: &mut Shared<()>| {
+        memo.visit(part, |node, inner| collect_atoms(node, atoms, inner));
+    };
+    match formula {
+        PropFormula::Atom { name } => {
+            let _new = atoms.insert(name.clone());
+        }
+        PropFormula::Not { formula: negated } => operand(negated, shared),
+        PropFormula::And { lhs, rhs }
+        | PropFormula::Or { lhs, rhs }
+        | PropFormula::Implies { lhs, rhs }
+        | PropFormula::Iff { lhs, rhs } => {
+            operand(lhs, shared);
+            operand(rhs, shared);
+        }
+    }
 }
 
 // snippet: Valuations
@@ -197,6 +308,13 @@ mod tests {
     /// The valuation giving `p` and `q` the values `p` and `q`.
     fn pq(p: bool, q: bool) -> Valuation {
         Valuation::from([("p".to_owned(), p), ("q".to_owned(), q)])
+    }
+
+    #[test]
+    fn a_shared_subformula_is_visited_once() {
+        // 64 doublings: 2^64 paths to p.
+        let doubled = (0..64).fold(F::atom("p"), |half, _: usize| F::and(half.clone(), half));
+        assert_eq!(doubled.atoms(), ["p".to_owned()].into());
     }
 
     #[test]

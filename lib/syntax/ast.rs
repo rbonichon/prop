@@ -1,7 +1,8 @@
+use alloc::rc::Rc;
 use core::fmt;
 
 use crate::syntax::lexer::is_identifier;
-use crate::syntax::{InvalidName, TooDeep};
+use crate::syntax::{InvalidName, Shared, TooDeep};
 
 /// Name of a propositional variable.
 pub type Var = String;
@@ -22,7 +23,7 @@ pub type Var = String;
 /// No formula is higher than [`PropFormula::MAX_HEIGHT`]: the constructors
 /// refuse to build one, so the derived traits, which recurse once per level,
 /// never run out of stack.  The height is not stored: a constructor walks its
-/// operands to check it, in time linear in their size.
+/// operands to check it, in time linear in their number of distinct nodes.
 // end hide
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 // hide
@@ -46,7 +47,7 @@ pub enum PropFormula {
         // hide
         /// The negated formula.
         // end hide
-        formula: Box<Self>,
+        formula: Rc<Self>,
     },
     /// Logical conjunction (AND).
     #[non_exhaustive]
@@ -54,11 +55,11 @@ pub enum PropFormula {
         // hide
         /// Left operand.
         // end hide
-        lhs: Box<Self>,
+        lhs: Rc<Self>,
         // hide
         /// Right operand.
         // end hide
-        rhs: Box<Self>,
+        rhs: Rc<Self>,
     },
     /// Logical disjunction (OR).
     #[non_exhaustive]
@@ -66,11 +67,11 @@ pub enum PropFormula {
         // hide
         /// Left operand.
         // end hide
-        lhs: Box<Self>,
+        lhs: Rc<Self>,
         // hide
         /// Right operand.
         // end hide
-        rhs: Box<Self>,
+        rhs: Rc<Self>,
     },
     /// Implication.
     #[non_exhaustive]
@@ -78,11 +79,11 @@ pub enum PropFormula {
         // hide
         /// The premise.
         // end hide
-        lhs: Box<Self>,
+        lhs: Rc<Self>,
         // hide
         /// The conclusion.
         // end hide
-        rhs: Box<Self>,
+        rhs: Rc<Self>,
     },
     /// Equivalence (if and only if).
     #[non_exhaustive]
@@ -90,11 +91,11 @@ pub enum PropFormula {
         // hide
         /// Left operand.
         // end hide
-        lhs: Box<Self>,
+        lhs: Rc<Self>,
         // hide
         /// Right operand.
         // end hide
-        rhs: Box<Self>,
+        rhs: Rc<Self>,
     },
 }
 // end snippet
@@ -115,17 +116,24 @@ impl PropFormula {
     /// Number of connectives on the longest path from the root to an atom:
     /// 0 for an atom.
     ///
-    /// Computed by walking the formula, in time linear in its size; the walk
-    /// recurses at most [`PropFormula::MAX_HEIGHT`] deep.
+    /// Computed by walking the formula, in time linear in its number of
+    /// distinct nodes: a shared subformula is visited once.  The walk recurses
+    /// at most [`PropFormula::MAX_HEIGHT`] deep.
     #[must_use]
     pub fn height(&self) -> usize {
+        self.height_in(&mut Shared::new())
+    }
+
+    /// The height, with the heights of the shared subformulas met so far.
+    fn height_in(&self, shared: &mut Shared<usize>) -> usize {
+        let mut operand = |formula: &Rc<Self>| shared.visit(formula, Self::height_in);
         match self {
             Self::Atom { .. } => 0,
-            Self::Not { formula } => formula.height().saturating_add(1),
+            Self::Not { formula } => operand(formula).saturating_add(1),
             Self::And { lhs, rhs }
             | Self::Or { lhs, rhs }
             | Self::Implies { lhs, rhs }
-            | Self::Iff { lhs, rhs } => lhs.height().max(rhs.height()).saturating_add(1),
+            | Self::Iff { lhs, rhs } => operand(lhs).max(operand(rhs)).saturating_add(1),
         }
     }
 
@@ -218,7 +226,7 @@ impl PropFormula {
     pub fn try_not(formula: Self) -> Result<Self, TooDeep> {
         Self::room_above(formula.height())?;
         Ok(Self::Not {
-            formula: Box::new(formula),
+            formula: Rc::new(formula),
         })
     }
 
@@ -244,8 +252,8 @@ impl PropFormula {
     pub fn try_and(lhs: Self, rhs: Self) -> Result<Self, TooDeep> {
         Self::room_above(lhs.height().max(rhs.height()))?;
         Ok(Self::And {
-            lhs: Box::new(lhs),
-            rhs: Box::new(rhs),
+            lhs: Rc::new(lhs),
+            rhs: Rc::new(rhs),
         })
     }
 
@@ -271,8 +279,8 @@ impl PropFormula {
     pub fn try_or(lhs: Self, rhs: Self) -> Result<Self, TooDeep> {
         Self::room_above(lhs.height().max(rhs.height()))?;
         Ok(Self::Or {
-            lhs: Box::new(lhs),
-            rhs: Box::new(rhs),
+            lhs: Rc::new(lhs),
+            rhs: Rc::new(rhs),
         })
     }
 
@@ -327,8 +335,8 @@ impl PropFormula {
     pub fn try_implies(lhs: Self, rhs: Self) -> Result<Self, TooDeep> {
         Self::room_above(lhs.height().max(rhs.height()))?;
         Ok(Self::Implies {
-            lhs: Box::new(lhs),
-            rhs: Box::new(rhs),
+            lhs: Rc::new(lhs),
+            rhs: Rc::new(rhs),
         })
     }
 
@@ -342,8 +350,8 @@ impl PropFormula {
     pub fn try_iff(lhs: Self, rhs: Self) -> Result<Self, TooDeep> {
         Self::room_above(lhs.height().max(rhs.height()))?;
         Ok(Self::Iff {
-            lhs: Box::new(lhs),
-            rhs: Box::new(rhs),
+            lhs: Rc::new(lhs),
+            rhs: Rc::new(rhs),
         })
     }
 
@@ -487,6 +495,18 @@ mod tests {
             equivalences,
             negated_implications,
         ]
+    }
+
+    /// `p` doubled `count` times: about `2 * count` nodes, `2^count` paths.
+    fn doubled(count: usize) -> F {
+        (0..count).fold(F::atom("p"), |half, _| F::and(half.clone(), half))
+    }
+
+    /// 64 doublings: 2^64 paths, so a walk along every path never ends.
+    #[test]
+    fn constructors_visit_a_shared_subformula_once() {
+        let formula = doubled(64);
+        assert_eq!(formula.height(), 64);
     }
 
     #[test]

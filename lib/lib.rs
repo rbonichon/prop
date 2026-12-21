@@ -17,6 +17,10 @@
 //! evaluates a formula under one, and [`valuations`](semantics::valuations)
 //! enumerates every valuation of a set of atoms.
 //!
+//! [`normal_form`] rewrites formulas into negation, disjunctive and
+//! conjunctive normal forms, over the signed atoms of
+//! [`semantics::Signed`].
+//!
 //! [`logic`] states the questions every prover answers, as the
 //! [`Prover`](logic::Prover) trait: is a formula satisfiable, is it valid,
 //! each answer with its evidence.  The provers:
@@ -26,6 +30,7 @@
 extern crate alloc;
 
 pub mod logic;
+pub mod normal_form;
 pub mod semantics;
 pub mod syntax;
 pub mod truth_table;

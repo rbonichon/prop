@@ -18,6 +18,9 @@ mod error;
 mod lexer;
 /// Building a formula from tokens.
 mod parser;
+/// Walks over formulas whose subformulas are shared.
+mod shared;
 
 pub use ast::{PropFormula, Var};
 pub use error::{InvalidName, ParseError, TooDeep};
+pub(crate) use shared::Shared;
