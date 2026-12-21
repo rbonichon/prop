@@ -1,0 +1,36 @@
+* About
+
+=prop= is a project to implement simple solvers for propositional logic.
+
+** Initial goal
+
+The initial goal is to build 3 solvers using the following basic techniques:
+
+1. tableaux;
+2. resolution; and
+3. DPLL.
+
+
+** Future roadmap
+
+  Possible next steps, once the first 3 are done are:
+
+  - add a BDD-based decision procedures;
+  - extend to First-Order-Logic;
+  - implement some performance enhancements.
+
+
+  There's no guarantee any of these will get done.
+
+** Examples
+
+   - Simple known tautologies
+   - Sudoku with a SAT-encoding
+
+* Resources
+
+- John Harrison :: Handbook of Practical Logic and Automated Reasoning
+- Sylvain Conchon, Johannes Känig, Sylvain Lescuyer :: SAT-MICRO: petit mais
+  costaud!
+
+  https://github.com/OCamlPro/sat_micro_rust/tree/main

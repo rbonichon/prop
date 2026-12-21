@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0c443f93556011c0f2490529223c47cfebd56b42097a2cd9c737fd5136baeff0 # shrinks to formula = Not { formula: Or { lhs: And { lhs: Atom { name: "A" }, rhs: Or { lhs: Atom { name: "A" }, rhs: Atom { name: "B" } } }, rhs: Or { lhs: Not { formula: And { lhs: Or { lhs: Not { formula: Atom { name: "Un" } }, rhs: Atom { name: "WG2O" } }, rhs: Or { lhs: Not { formula: Atom { name: "WG2O" } }, rhs: Atom { name: "Un" } } } }, rhs: Atom { name: "OZ" } } } }
