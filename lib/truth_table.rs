@@ -124,9 +124,13 @@ impl Prover for TruthTable {
 /// print.
 ///
 /// Its [`fmt::Display`] gives a header of atoms and formulas, then one line
-/// of 0 and 1 per row, each value under the middle of its column, every line
+/// of 0 and 1 per row, each value in the middle of its column, every line
 /// between bars: meant for a handful of atoms, since `n` atoms make `2^n`
 /// rows.  No formulas make no atoms: a header and one row without cells.
+///
+/// Columns are as wide as their titles in characters, so they line up on a
+/// terminal only when every character of the names takes one column, as
+/// ASCII ones do: an atom named `日本` is two characters but four columns.
 #[derive(Debug, Clone)]
 pub struct Printout<'formulas> {
     /// The atoms of all the formulas, in column order.
