@@ -5,8 +5,10 @@
 //! implementation, and comes back through [`std::str::FromStr`].  The two are
 //! inverse of each other on abstract syntax: `s.parse::<PropFormula>()?` is
 //! `s.parse::<PropFormula>()?.to_string().parse()?`.  This holds for every
-//! formula, since the constructors only accept atom names that are
-//! identifiers of the concrete syntax.
+//! formula built by the constructors or the parser, since they only accept
+//! atom names that are identifiers of the concrete syntax and formulas at
+//! most [`PropFormula::MAX_HEIGHT`] high.  A formula changed by writing
+//! through `&mut` into its fields may print as text that does not parse.
 
 /// The abstract syntax tree and its constructors.
 mod ast;

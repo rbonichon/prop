@@ -24,6 +24,17 @@ pub type Var = String;
 /// refuse to build one, so the derived traits, which recurse once per level,
 /// never run out of stack.  The height is not stored: a constructor walks its
 /// operands to check it, in time linear in their number of distinct nodes.
+///
+/// Operands are shared [`Rc`]s, so a formula that reuses a subformula takes
+/// memory linear in its number of distinct nodes, and a formula cannot cross
+/// threads (it is neither `Send` nor `Sync`).  Walks that remember the nodes
+/// they have seen (the height, [`PropFormula::atoms`], the normal forms)
+/// take time linear in the distinct nodes too.  The others visit a shared
+/// node once per path to it, in time linear in the size of the formula as a
+/// tree, which can be exponential in its number of nodes: `p` conjoined with
+/// itself 64 times has 65 nodes and `2^64` paths.  They are
+/// [`PropFormula::eval`], [`fmt::Display`], and the derived `Debug`, `Hash`
+/// and `PartialEq` (which stops early on operands that are one node).
 // end hide
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 // hide

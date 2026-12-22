@@ -24,6 +24,8 @@ enum Rule<'formula> {
     /// A β-rule: the branch splits, one side gets the first group, the other
     /// side the second.
     Beta(Vec<SignedFormula<'formula>>, Vec<SignedFormula<'formula>>),
+    /// A contradiction: the branch closes.
+    Closed,
 }
 // end snippet
 
@@ -92,6 +94,17 @@ fn rule(signed: SignedFormula<'_>) -> Rule<'_> {
         // Both operands are one formula: keep one copy, never split.
         (_, PropFormula::And { lhs, rhs } | PropFormula::Or { lhs, rhs }) if same(lhs, rhs) => {
             Rule::Alpha(vec![Signed::new(sign, lhs)])
+        }
+        // `f => f` and `f <=> f` hold, whatever `f` is.
+        (Sign::Positive, PropFormula::Implies { lhs, rhs } | PropFormula::Iff { lhs, rhs })
+            if same(lhs, rhs) =>
+        {
+            Rule::Alpha(vec![])
+        }
+        (Sign::Negative, PropFormula::Implies { lhs, rhs } | PropFormula::Iff { lhs, rhs })
+            if same(lhs, rhs) =>
+        {
+            Rule::Closed
         }
         (Sign::Positive, PropFormula::And { lhs, rhs })
         | (Sign::Negative, PropFormula::Or { lhs, rhs }) => {
@@ -162,6 +175,7 @@ impl<'formula> Branch<'formula> {
                 }
                 Rule::Alpha(parts) => self.pending.extend(parts),
                 Rule::Beta(left, right) => self.deferred.push((left, right)),
+                Rule::Closed => return Expanded::Closed,
             }
         }
         self.deferred.pop().map_or(Expanded::Open, Expanded::Split)
@@ -316,6 +330,19 @@ mod tests {
         assert_eq!(atom.sat(), SatStatus::Sat(model));
         let counterexample = Valuation::from([("p".to_owned(), false)]);
         assert_eq!(atom.prove(), ProofStatus::Countered(counterexample));
+    }
+
+    /// 64 doublings by `<=>` and by `=>`: `f <=> f` and `f => f` hold
+    /// whatever `f` is, so proving them takes one expansion, where splitting
+    /// on the two copies would take `2^64`.
+    #[test]
+    fn an_equivalence_or_implication_of_one_operand_is_decided_at_once() {
+        for combine in [F::iff, F::implies] {
+            let mut valid = Tableaux::new(doubled(F::atom("p"), 64, combine));
+            assert_eq!(valid.prove(), ProofStatus::Proved);
+            assert_eq!(valid.expansions(), 1);
+            assert!(matches!(valid.sat(), SatStatus::Sat(_)));
+        }
     }
 
     /// The atoms an open branch leaves out can take either value: the

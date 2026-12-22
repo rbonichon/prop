@@ -26,8 +26,9 @@
 //! each answer with its evidence.  The provers:
 //!
 //! - [`truth_table`]: reads the truth table, row by row.
-//! - [`tableaux`]: grows the tableau of the formula or of its negation,
-//!   and, the slow way, builds all its branches as a DNF first.
+//! - [`tableaux`]: builds the branches of the tableau of the formula or of
+//!   its negation as a DNF and searches them, and, the fast way, grows them
+//!   one at a time until one stays open.
 
 extern crate alloc;
 

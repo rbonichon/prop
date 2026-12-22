@@ -9,8 +9,12 @@
 //!
 //! The branches of a fully expanded tableau are the conjunctions of the DNF
 //! of part 3, and closing them is the first step of its simplification,
-//! the one that drops complementary sets; the tableau finds them
-//! one at a time, depth first, and stops at the first open one.
+//! the one that drops complementary sets.  [`ThroughDnf`] decides that way,
+//! and is slow: it builds every branch, for the formula and for its
+//! negation, before it looks at any.  [`Tableaux`] gives the same verdicts
+//! by growing the branches one at a time, depth first: it closes a branch as
+//! soon as it holds a literal and its opposite, and stops at the first one
+//! that stays open.
 
 use crate::semantics::{Sign, Valuation};
 use crate::syntax::PropFormula;
