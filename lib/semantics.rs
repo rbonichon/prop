@@ -142,6 +142,12 @@ impl PropFormula {
     /// `None` when the evaluation needs an atom `valuation` has no value for.
     /// `/\`, `\/` and `=>` stop at their left operand when it decides, as
     /// `&&` and `||` do, so `p /\ q` is false under `p = false` alone.
+    // hide
+    ///
+    /// It visits a shared node once per path to it: on a formula that reuses
+    /// subformulas it takes time linear in the formula's size as a tree, not
+    /// in its number of nodes.
+    // end hide
     #[must_use]
     pub fn eval(&self, valuation: &Valuation) -> Option<bool> {
         Some(match self {

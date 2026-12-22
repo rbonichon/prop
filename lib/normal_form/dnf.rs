@@ -50,6 +50,13 @@ impl Dnf {
     ///
     /// Returns [`TooLarge`] when the truth table, read row by row, would
     /// hold more than [`Nnf::MAX_SIZE`] cells.
+    // hide
+    ///
+    /// The bound is on cells, not on time: each row evaluates `formula` with
+    /// [`PropFormula::eval`], which visits a shared node once per path to it,
+    /// so a formula with much sharing takes time exponential in its number
+    /// of nodes on every row.
+    // end hide
     pub fn from_truth_table(formula: &PropFormula) -> Result<Self, TooLarge> {
         let atoms = formula.atoms();
         if !fits(atoms.len()) {

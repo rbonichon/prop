@@ -79,9 +79,12 @@ impl Nnf {
     /// `<=>` has an NNF of about `2^n` nodes.  The conversion shares them, so
     /// memory stays linear in the size of the formula, but every function that walks an [`Nnf`] visits
     /// each node once per path to it, and distribution multiplies further:
-    /// past this size the conversions return [`TooLarge`] rather than run for
-    /// ever.  Sizes are counted before anything is built.  Simplifying a DNF
-    /// or a CNF can still take time quadratic in its number of sets.
+    /// past this size the conversions from an [`Nnf`] return [`TooLarge`]
+    /// rather than run for ever.  Sizes are counted before anything is built.
+    /// Simplifying a DNF or a CNF can still take time quadratic in its number
+    /// of sets, and [`Dnf::from_truth_table`](crate::normal_form::Dnf::from_truth_table),
+    /// bounded by its cells, evaluates the formula once per row, each time
+    /// visiting a shared node once per path to it.
     pub const MAX_SIZE: usize = 1 << 20;
 
     /// The NNF of the negation of `formula`, without building `~formula`.
