@@ -164,8 +164,13 @@ impl<'formula> Beta<'formula> {
 // end snippet
 
 // snippet: Branches
-/// The literals of a branch: the sign of each atom, by name.
-type Literals<'formula> = BTreeMap<&'formula str, Sign>;
+/// The literals of a branch, as an assignment: the sign of each atom, by
+/// name.
+///
+/// Not a set of part 3's `Literal`s: the names are borrowed from the
+/// formula, and an atom has one sign, so a branch never holds a literal and
+/// its opposite: it closes instead.
+type Assignment<'formula> = BTreeMap<&'formula str, Sign>;
 
 /// A branch of the tableau being expanded.
 #[derive(Debug, Clone)]
@@ -176,7 +181,7 @@ struct Branch<'formula> {
     /// The β-formulas met, put off until no α-rule is left, to split late.
     deferred: Vec<Beta<'formula>>,
     /// The literals on the branch: the sign of each atom it holds.
-    literals: Literals<'formula>,
+    literals: Assignment<'formula>,
 }
 
 /// Where a branch stands once expanded as far as it goes without splitting.
@@ -215,7 +220,7 @@ impl<'formula> Branch<'formula> {
 /// The literals of an open branch of the tableau of `signed`, the first found
 /// depth first, or `None` when every branch closes; with the number of
 /// expansions on the way: the root, and each side of a split explored.
-fn open_branch(signed: SignedFormula<'_>) -> (Option<Literals<'_>>, usize) {
+fn open_branch(signed: SignedFormula<'_>) -> (Option<Assignment<'_>>, usize) {
     let mut expanded: usize = 0;
     let mut branches = vec![Branch {
         pending: vec![signed],
