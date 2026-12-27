@@ -21,9 +21,8 @@ enum Rule<'formula> {
     Literal(Signed<&'formula str>),
     /// An α-rule: the branch gets all of these.
     Alpha(Vec<SignedFormula<'formula>>),
-    /// A β-rule: the branch splits, one side gets the first group, the other
-    /// side the second.
-    Beta(Vec<SignedFormula<'formula>>, Vec<SignedFormula<'formula>>),
+    /// A β-rule: the branch splits, but not yet.
+    Beta(Beta<'formula>),
     /// A contradiction: the branch closes.
     Closed,
 }
@@ -113,21 +112,53 @@ fn rule(signed: SignedFormula<'_>) -> Rule<'_> {
         (Sign::Negative, PropFormula::Implies { lhs, rhs }) => {
             Rule::Alpha(vec![positive(lhs), negative(rhs)])
         }
-        (Sign::Positive, PropFormula::Or { lhs, rhs })
-        | (Sign::Negative, PropFormula::And { lhs, rhs }) => {
-            Rule::Beta(vec![Signed::new(sign, lhs)], vec![Signed::new(sign, rhs)])
+        (Sign::Positive, PropFormula::Or { lhs, rhs }) => Rule::Beta(Beta::Or(lhs, rhs)),
+        (Sign::Negative, PropFormula::And { lhs, rhs }) => Rule::Beta(Beta::NotAnd(lhs, rhs)),
+        (Sign::Positive, PropFormula::Implies { lhs, rhs }) => Rule::Beta(Beta::Implies(lhs, rhs)),
+        (Sign::Positive, PropFormula::Iff { lhs, rhs }) => Rule::Beta(Beta::Iff(lhs, rhs)),
+        (Sign::Negative, PropFormula::Iff { lhs, rhs }) => Rule::Beta(Beta::NotIff(lhs, rhs)),
+    }
+}
+// end snippet
+
+// snippet: β-formulas
+/// The two sides of a β-rule.
+type Split<'formula> = (Vec<SignedFormula<'formula>>, Vec<SignedFormula<'formula>>);
+
+/// A β-formula, one variant per row of the β table: nothing else fits.
+///
+/// It borrows the two operands and stays put until the branch splits on it,
+/// when [`Beta::sides`] builds the two sides.
+#[derive(Debug, Clone, Copy)]
+enum Beta<'formula> {
+    /// `T(A ∨ B)`: `T A` | `T B`.
+    Or(&'formula PropFormula, &'formula PropFormula),
+    /// `F(A ∧ B)`: `F A` | `F B`.
+    NotAnd(&'formula PropFormula, &'formula PropFormula),
+    /// `T(A ⇒ B)`: `F A` | `T B`.
+    Implies(&'formula PropFormula, &'formula PropFormula),
+    /// `T(A ⇔ B)`: `T A, T B` | `F A, F B`.
+    Iff(&'formula PropFormula, &'formula PropFormula),
+    /// `F(A ⇔ B)`: `T A, F B` | `F A, T B`.
+    NotIff(&'formula PropFormula, &'formula PropFormula),
+}
+
+impl<'formula> Beta<'formula> {
+    /// The two sides of the split, left first.
+    fn sides(self) -> Split<'formula> {
+        match self {
+            Self::Or(lhs, rhs) => (vec![positive(lhs)], vec![positive(rhs)]),
+            Self::NotAnd(lhs, rhs) => (vec![negative(lhs)], vec![negative(rhs)]),
+            Self::Implies(lhs, rhs) => (vec![negative(lhs)], vec![positive(rhs)]),
+            Self::Iff(lhs, rhs) => (
+                vec![positive(lhs), positive(rhs)],
+                vec![negative(lhs), negative(rhs)],
+            ),
+            Self::NotIff(lhs, rhs) => (
+                vec![positive(lhs), negative(rhs)],
+                vec![negative(lhs), positive(rhs)],
+            ),
         }
-        (Sign::Positive, PropFormula::Implies { lhs, rhs }) => {
-            Rule::Beta(vec![negative(lhs)], vec![positive(rhs)])
-        }
-        (Sign::Positive, PropFormula::Iff { lhs, rhs }) => Rule::Beta(
-            vec![positive(lhs), positive(rhs)],
-            vec![negative(lhs), negative(rhs)],
-        ),
-        (Sign::Negative, PropFormula::Iff { lhs, rhs }) => Rule::Beta(
-            vec![positive(lhs), negative(rhs)],
-            vec![negative(lhs), positive(rhs)],
-        ),
     }
 }
 // end snippet
@@ -136,17 +167,14 @@ fn rule(signed: SignedFormula<'_>) -> Rule<'_> {
 /// The literals of a branch: the sign of each atom, by name.
 type Literals<'formula> = BTreeMap<&'formula str, Sign>;
 
-/// The two sides of a β-rule.
-type Split<'formula> = (Vec<SignedFormula<'formula>>, Vec<SignedFormula<'formula>>);
-
 /// A branch of the tableau being expanded.
 #[derive(Debug, Clone)]
 struct Branch<'formula> {
-    /// Signed formulas not looked at yet; the β-rules among them move to
+    /// Signed formulas not looked at yet; the β-formulas among them move to
     /// `deferred` when popped.
     pending: Vec<SignedFormula<'formula>>,
-    /// The β-rules met, put off until no α-rule is left, to split late.
-    deferred: Vec<Split<'formula>>,
+    /// The β-formulas met, put off until no α-rule is left, to split late.
+    deferred: Vec<Beta<'formula>>,
     /// The literals on the branch: the sign of each atom it holds.
     literals: Literals<'formula>,
 }
@@ -174,11 +202,13 @@ impl<'formula> Branch<'formula> {
                     }
                 }
                 Rule::Alpha(parts) => self.pending.extend(parts),
-                Rule::Beta(left, right) => self.deferred.push((left, right)),
+                Rule::Beta(beta) => self.deferred.push(beta),
                 Rule::Closed => return Expanded::Closed,
             }
         }
-        self.deferred.pop().map_or(Expanded::Open, Expanded::Split)
+        self.deferred
+            .pop()
+            .map_or(Expanded::Open, |beta| Expanded::Split(beta.sides()))
     }
 }
 
